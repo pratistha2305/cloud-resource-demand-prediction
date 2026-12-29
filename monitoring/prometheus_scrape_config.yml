@@ -1,0 +1,14 @@
+# Add this scrape job to your existing prometheus.yml if Prometheus
+# does not automatically discover pods via prometheus.io/* annotations.
+
+scrape_configs:
+  - job_name: "ai-cloud-autoscaling-api"
+    metrics_path: "/metrics"
+    scrape_interval: 10s
+    static_configs:
+      # In-cluster Kubernetes Service DNS:
+      - targets: ["ai-cloud-autoscaling-service.default.svc.cluster.local:8000"]
+      # If Prometheus runs outside the cluster (Docker/local), replace with:
+      # - targets: ["host.docker.internal:8000"]
+      # or NodePort:
+      # - targets: ["localhost:30080"]

@@ -1,0 +1,30 @@
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: ai-cloud-autoscaling
+
+spec:
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: ai-cloud-autoscaling
+
+  template:
+    metadata:
+      labels:
+        app: ai-cloud-autoscaling
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: "/metrics"
+        prometheus.io/port: "8000"
+
+    spec:
+      containers:
+        - name: ai-prediction-api
+          image: ai-cloud-autoscaling:latest
+          imagePullPolicy: IfNotPresent
+
+          ports:
+            - containerPort: 8000

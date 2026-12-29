@@ -1,101 +1,148 @@
-# AI-Powered Cloud Resource Demand Prediction and Auto-Scaling System
+# AI-Powered Cloud Resource Demand Prediction & Proactive Auto-Scaling System
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
-[![Machine Learning](https://img.shields.io/badge/Machine%20Learning-Time--Series-orange.svg)](#)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
+[![FastAPI](https://img.shields.io/badge/API-FastAPI-009688.svg)](https://fastapi.tiangolo.com/)
+[![Kubernetes](https://img.shields.io/badge/Orchestration-Kubernetes-326CE5.svg)](https://kubernetes.io/)
+[![Prometheus & Grafana](https://img.shields.io/badge/Monitoring-Prometheus%20%2B%20Grafana-E6522C.svg)](https://grafana.com/)
 
-An end-to-end intelligent cloud infrastructure management framework designed to predict future computing resource demand (CPU, memory, request volume) and perform proactive, predictive auto-scaling.
+An end-to-end intelligent cloud infrastructure management framework that predicts future computing resource demand **5 minutes ahead (`t + 5m`)** and performs closed-loop, emergency-aware proactive auto-scaling on Kubernetes.
 
-Traditional reactive auto-scalers (e.g., standard Kubernetes Horizontal Pod Autoscaler) only scale *after* traffic surges breach resource thresholds, leading to temporary service degradation, queue buildup, and SLA violations. This system utilizes time-series machine learning models to anticipate workload surges **5 minutes ahead**, allocating pods proactively before traffic arrives.
+Traditional reactive auto-scalers (such as threshold-based Kubernetes HPA) only react *after* traffic surges breach resource limits, leading to spin-up lag, queue buildup, and SLA violations. This system forecasts upcoming CPU utilization and scaling needs in advance, adjusts pod replicas with cooldown and hysteresis protection, exposes Prometheus metrics, and visualizes everything in Grafana.
 
 ---
 
-## 📌 Project Architecture
+## Architecture
 
+```text
+[ Cloud Telemetry / Synthetic Workloads ]
+                  │
+                  ▼
+[ Preprocessing & Feature Engineering ]  (src/preprocess_and_eda.py, src/features.py)
+   • Imputation, cleaning & EDA plots
+   • Multi-horizon lags & rolling statistics (chronological 70 / 15 / 15 split)
+                  │
+                  ▼
+[ ML Forecasting & Classification ]      (src/train_models.py)
+   • Ridge Baseline, Random Forest & HistGradientBoosting
+   • Predicts future CPU (t + 5m) and proactive scaling_required
+                  │
+                  ▼
+[ FastAPI Inference & Scaling Engine ]   (app/main.py, app/scaler.py)
+   • /predict, /scale-decision, /health, /model-info, /reset, /metrics
+   • ClosedLoopAutoScaler (emergency scale-up, cooldown, scale-down hysteresis)
+                  │
+                  ▼
+[ Kubernetes + Prometheus + Grafana ]    (deployment.yaml, service.yaml, monitoring/)
+   • Containerized API & web-workload pods
+   • Live pod, prediction, scaling, cost & power dashboards
 ```
-[ Incoming Telemetry Stream ]
-             │
-             ▼
-[ Feature Engineering & Lag Pipeline ]
-   • Rolling 5m/15m/1h aggregations
-   • Cyclical diurnal & weekly encoding
-             │
-             ▼
-[ Predictive AI Engine ] (LSTM / GRU / XGBoost)
-   • Predicts future CPU & request volume (t + 5m)
-   • Forecasts required pod counts
-             │
-             ▼
-[ Proactive Auto-Scaler Controller ]
-   • Evaluates safety margins & cooldown policies
-   • Triggers proactive Pod scale-up / scale-down
-             │
-             ▼
-[ Container / Pod Cluster ]
+
+---
+
+## Repository Structure
+
+```text
+cloud-resource-demand-prediction/
+├── app/
+│   ├── __init__.py
+│   ├── main.py                      # FastAPI prediction, scaling & Prometheus /metrics API
+│   └── scaler.py                    # ClosedLoopAutoScaler decision engine
+├── controller/
+│   └── controller.py                # Kubernetes scaling controller script (dry-run safe)
+├── docs/
+│   └── DEPLOYMENT_GUIDE.md          # Docker, Kubernetes, Prometheus & Grafana setup guide
+├── k8s/
+│   └── workload-deployment.yaml     # Sample web-workload Deployment & Service
+├── monitoring/
+│   ├── grafana_ai_autoscaling_dashboard.json  # Ready-to-import 13-panel Grafana dashboard
+│   └── prometheus_scrape_config.yml           # Prometheus static scrape config snippet
+├── reports/
+│   ├── figures/                     # EDA & model evaluation plots
+│   └── model_performance_report.md  # ML benchmark results
+├── src/
+│   ├── preprocess_and_eda.py        # Data cleaning & EDA
+│   ├── features.py                  # Lag & rolling time-series feature pipeline
+│   └── train_models.py              # Model training & evaluation
+├── Dockerfile                       # Container image for FastAPI serving
+├── .dockerignore
+├── deployment.yaml                  # Kubernetes Deployment (with Prometheus annotations)
+├── service.yaml                     # Kubernetes NodePort Service (port 8000 / 30080)
+├── requirements.txt                 # Full training & analysis dependencies
+├── requirements-serve.txt           # Lightweight API serving dependencies
+├── synthetic_workload_generator.py  # Normal, burst & gradual workload trace generator
+├── evaluate_synthetic_workloads.py  # Model evaluation on synthetic scenarios
+├── evaluate_synthetic_controller.py # Closed-loop controller evaluation on synthetic traces
+├── synthetic_dashboard.py           # Local dashboard for synthetic evaluation results
+├── k8s_proactive_demo.py            # Live Kubernetes proactive scaling demo script
+├── test_*.py                        # API, cooldown, limit, validation & error-handling tests
+├── dataset_documentation.md
+├── srs_sds_predictive_autoscaling.pdf.pdf
+└── README.md
 ```
 
 ---
 
-## 📊 Dataset Overview
+## Model Benchmark Summary (`t + 5m` Forecast)
 
-The project includes a realistically simulated cloud telemetry dataset representing ~46.5 days of enterprise application traffic at 1-minute resolution:
+From [`reports/model_performance_report.md`](reports/model_performance_report.md):
 
-- **Filename:** `cloud_resource_demand_dataset.csv`
-- **Volume:** ~67,000+ timestamped telemetry records
-- **Dimensions:** 30 comprehensive features
-- **Key Attributes:**
-  - **Traffic Metrics:** `request_rate`, `active_users`, `network_in_mbps`, `network_out_mbps`
-  - **System Saturation:** `cpu_usage_percent`, `memory_usage_percent`, `disk_usage_percent`, `pod_count`
-  - **Quality of Service (QoS):** `response_time_ms`, `error_rate_percent`, `queue_length`
-  - **Temporal & Environmental:** `hour`, `day_of_week`, `is_weekend`, `is_holiday`, `environmental_factor`
-  - **Forward-Looking Target Variables (5 min lookahead):** `future_cpu_usage`, `future_request_rate`, `target_pod_count`, `scaling_action`, `scaling_required`
+| Model Algorithm | Test MAE (%) | Test RMSE (%) | Test R² Score | Status |
+|---|---|---|---|---|
+| Ridge Baseline | 5.865% | 7.956% | 0.8254 | Benchmark |
+| **Random Forest** | **5.808%** | **7.894%** | **0.8281** | **Selected** |
+| HistGradientBoosting | 5.810% | 7.881% | 0.8287 | Benchmark |
+
+- **Proactive Scaling Classifier:** `HistGradientBoostingClassifier` — **89.61%** test accuracy, **0.6206** F1-score.
 
 ---
 
-## 🚀 Key Modules & Roadmap
+## Project Status
 
-- [x] **Phase 1: Telemetry Dataset Generation & Modeling**
-  - Synthesized multi-week telemetry with diurnal, weekly, and sudden burst patterns.
-  - Injected realistic telemetry sensor missingness (~1.5%) for preprocessing evaluation.
-- [ ] **Phase 2: Exploratory Data Analysis & Preprocessing**
-  - Time-series forward imputation and linear interpolation.
-  - Decomposition of seasonality, trend, and stochastic residual noise.
-- [ ] **Phase 3: Time-Series Feature Engineering**
-  - Multi-horizon lag features ($t-1, t-5, t-15, t-30$).
-  - Chronological 70% / 15% / 15% train-validation-test partitioning (zero lookahead leakage).
-- [ ] **Phase 4: Predictive Model Benchmarking**
-  - Baseline Regressors vs. Random Forest, XGBoost, and Deep Sequential Models (LSTM / GRU).
-- [ ] **Phase 5: Auto-Scaling Policy Simulation**
-  - Direct comparative benchmarking of Reactive HPA vs. Proactive Predictive Autoscaling.
-  - Evaluation of SLA breaches and resource provisioning efficiency.
-- [ ] **Phase 6: Interactive Telemetry & Auto-Scaling Dashboard**
-  - Streamlit dashboard displaying live predicted demand, pod fleet adjustments, and alerts.
+- [x] **Phase 1: Telemetry Dataset & Documentation** (~67k 1-minute records, 30 features)
+- [x] **Phase 2: Data Cleaning, Imputation & EDA** (`src/preprocess_and_eda.py`)
+- [x] **Phase 3: Time-Series Feature Engineering** (`src/features.py`, chronological split)
+- [x] **Phase 4: Predictive Model Benchmarking** (`src/train_models.py`, `reports/model_performance_report.md`)
+- [x] **Phase 5: Closed-Loop Proactive Auto-Scaler & FastAPI Service** (`app/`, `Dockerfile`, `test_*.py`)
+- [x] **Phase 6: Kubernetes Deployment, Prometheus `/metrics` & Grafana Dashboard** (`deployment.yaml`, `service.yaml`, `monitoring/`)
+- [x] **Phase 7: Synthetic Workload Generation & Evaluation** (`normal`, `burst`, `gradual` traces)
+- [ ] **Remaining:** Head-to-head Reactive HPA vs. Proactive AI comparative report, SLA/cost/energy summary plots, final dissertation & research paper draft.
 
 ---
 
-## 🛠️ Installation & Setup
+## Quick Start
 
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/your-username/cloud-resource-demand-prediction.git
-   cd cloud-resource-demand-prediction
-   ```
+### 1. Clone & install
+```bash
+git clone https://github.com/pratistha2305/cloud-resource-demand-prediction.git
+cd cloud-resource-demand-prediction
+python -m venv .venv
+# Windows PowerShell:
+.venv\Scripts\Activate.ps1
+# Linux/macOS:
+source .venv/bin/activate
 
-2. **Create and activate a virtual environment:**
-   ```bash
-   python -m venv .venv
-   # Windows PowerShell:
-   .venv\Scripts\Activate.ps1
-   # Linux/macOS:
-   source .venv/bin/activate
-   ```
+pip install -r requirements.txt
+```
 
-3. **Install dependencies:**
-   ```bash
-   pip install -r requirements.txt
-   ```
+### 2. Run the training pipeline (recreates `data/*_features.csv` and `models/*.pkl`)
+```bash
+python src/preprocess_and_eda.py
+python src/features.py
+python src/train_models.py
+```
+
+### 3. Run the FastAPI service locally
+```bash
+uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+- API Docs: `http://localhost:8000/docs`
+- Health Check: `http://localhost:8000/health`
+- Prometheus Metrics: `http://localhost:8000/metrics`
+
+### 4. Deploy to Kubernetes & Grafana
+See [`docs/DEPLOYMENT_GUIDE.md`](docs/DEPLOYMENT_GUIDE.md) for full Docker, Kubernetes, Prometheus, and Grafana setup instructions.
 
 ---
 
-## 📄 License
-This project is licensed under the MIT License - see the LICENSE file for details.
+## License
+This project is licensed under the MIT License.
